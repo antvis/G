@@ -244,6 +244,7 @@ describe('Animation promises', () => {
   "2 finishedEarly is finished",
   "2 seeked is finished",
   "2 seekedBack is finished",
+  "2 cancelled finished rejected",
   "2 finishedEarly finished finished",
   "2 seeked finished finished",
   "2 seekedBack finished finished",
@@ -262,6 +263,31 @@ describe('Animation promises', () => {
 ]
 `);
   });
+
+  it.each([0, 100])(
+    'should reject finished when cancelled before playback starts (delay %i)',
+    async (delay) => {
+      const animation = animate({ delay });
+      const finished = animation.finished;
+      const rejected = jest.fn();
+      const readyRejected = jest.fn();
+      finished.catch(rejected);
+      animation.ready.catch(readyRejected);
+
+      animation.cancel();
+      await Promise.resolve();
+
+      expect(animation.playState).toBe('idle');
+      expect(animation.pending).toBe(false);
+      expect(rejected).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'AbortError' }),
+      );
+      expect(readyRejected).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'AbortError' }),
+      );
+      expect(animation.finished).not.toBe(finished);
+    },
+  );
 
   it('should settle the promises of animations started from promise callbacks', async () => {
     const a = animate({ duration: 32 });

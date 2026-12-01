@@ -32,8 +32,9 @@ export class Animation implements IAnimation {
    */
   get pending() {
     return (
-      (this._startTime === null && !this._paused && this.playbackRate !== 0) ||
-      this.currentTimePending
+      !this._idle &&
+      ((this._startTime === null && !this._paused && this.playbackRate !== 0) ||
+        this.currentTimePending)
     );
   }
   private currentTimePending = false;
@@ -86,7 +87,7 @@ export class Animation implements IAnimation {
           resolve(this);
         };
         this.rejectReadyPromise = () => {
-          reject(new Error());
+          reject(new DOMException('Animation cancelled', 'AbortError'));
         };
       });
       if (!this.pending) {
@@ -121,7 +122,7 @@ export class Animation implements IAnimation {
           resolve(this);
         };
         this.rejectFinishedPromise = () => {
-          reject(new Error());
+          reject(new DOMException('Animation cancelled', 'AbortError'));
         };
       });
       if (this.playState === 'finished') {
@@ -271,6 +272,7 @@ export class Animation implements IAnimation {
     const newPlayState = this.pending ? 'pending' : this.playState;
     if (this.readyPromise && newPlayState !== oldPlayState) {
       if (newPlayState === 'idle') {
+        this.readyPromise.catch(() => {});
         this.rejectReadyPromise();
         this.readyPromise = undefined;
       } else if (oldPlayState === 'pending') {
@@ -281,6 +283,8 @@ export class Animation implements IAnimation {
     }
     if (this.finishedPromise && newPlayState !== oldPlayState) {
       if (newPlayState === 'idle') {
+        // The Web Animations specification marks a cancelled promise as handled.
+        this.finishedPromise.catch(() => {});
         this.rejectFinishedPromise();
         this.finishedPromise = undefined;
       } else if (newPlayState === 'finished') {
@@ -344,12 +348,13 @@ export class Animation implements IAnimation {
 
   cancel() {
     this.updatePromises();
-    if (!this._inEffect) return;
+    if (this._idle) return;
 
     this._inEffect = false;
     this._idle = true;
     this._paused = false;
     this._finishedFlag = true;
+    this.currentTimePending = false;
     this._currentTime = null;
     this._startTime = null;
     this.effect.update(null);
@@ -358,16 +363,6 @@ export class Animation implements IAnimation {
     this.timeline.applyDirtiedAnimation(this);
 
     this.updatePromises();
-
-    /**
-     * 1. Reject the current finished promise with a DOMException named "AbortError".
-     * 2. Let current finished promise be a new promise
-     * @see https://w3c.github.io/csswg-drafts/web-animations-1/#canceling-an-animation-section
-     */
-    // if (this.finishedPromise) {
-    //   this.rejectFinishedPromise();
-    //   this.finishedPromise = undefined;
-    // }
 
     if (this.oncancel) {
       const event = new AnimationEvent(
