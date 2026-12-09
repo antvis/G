@@ -11,7 +11,6 @@ import type {
   Element,
   IChildNode,
   IElement,
-  IDocument,
   INode,
   IParentNode,
   Node,
@@ -76,26 +75,21 @@ export class DefaultSceneGraphService implements SceneGraphService {
   constructor(private runtime: GlobalRuntime) {}
 
   /**
-   * Nodes whose transform was marked dirty since their canvas last ran syncHierarchy, so it walks
-   * only their subtrees instead of every node in the scene graph. Kept per canvas document, so a
-   * destroyed canvas frees its queue with it.
+   * Marks a node whose transform became dirty so syncHierarchy walks its whole subtree, and its
+   * ancestors so the walk finds it. The ancestor climb stops at the first marked one: its own
+   * ancestors are marked already, because syncHierarchy clears the marks of every node it visits.
+   * These marks are separate from the dirty flags, which getWorldTransform() clears on demand.
    */
-  private pendingTransformNodes = new WeakMap<IDocument, Set<INode>>();
-
-  /**
-   * A node outside any canvas isn't queued: attach() marks it dirty again when it joins one.
-   * Take the parent's document first: attach() marks the node dirty before the canvas mounts it,
-   * and a node moving between canvases still holds the old canvas's document at that point.
-   */
-  private queueTransform(element: INode) {
-    const doc = element.parentNode?.ownerDocument ?? element.ownerDocument;
-    if (!doc) return;
-    let queue = this.pendingTransformNodes.get(doc);
-    if (!queue) {
-      queue = new Set();
-      this.pendingTransformNodes.set(doc, queue);
+  private markDirty(element: INode) {
+    const transform = (element as Element).transformable;
+    if (transform) transform.subtreeDirtyFlag = true;
+    for (let p = element.parentNode; p; p = p.parentNode) {
+      const parentTransform = (p as Element).transformable;
+      if (parentTransform) {
+        if (parentTransform.descendantDirtyFlag) return;
+        parentTransform.descendantDirtyFlag = true;
+      }
     }
-    queue.add(element);
   }
 
   matches<T extends IElement>(query: string, root: T) {
@@ -890,38 +884,26 @@ export class DefaultSceneGraphService implements SceneGraphService {
   }
 
   syncHierarchy(rootNode: INode) {
-    // rootNode is the canvas root. A queued node not under it was removed or moved since, and
-    // attach() queues a moved node on its new canvas, so the whole queue can be emptied here.
-    const queue = this.pendingTransformNodes.get(rootNode.ownerDocument);
-    const roots = new Set<INode>();
-    queue?.forEach((node) => {
-      let p: INode = node;
-      while (p && p !== rootNode) p = p.parentNode;
-      if (p === rootNode) roots.add(node);
-    });
-    queue?.clear();
-
+    const rootTransform = (rootNode as Element).transformable;
     // That mode also visits clean nodes, to mark ancestors whose bounds changed: keep the full walk.
-    if (
+    const fullWalk =
+      !rootTransform ||
       rootNode.ownerDocument?.defaultView?.getConfig()?.future
-        ?.experimentalAttributeUpdateOptimization === true
+        ?.experimentalAttributeUpdateOptimization === true;
+
+    if (
+      !fullWalk &&
+      !rootTransform.descendantDirtyFlag &&
+      !rootTransform.subtreeDirtyFlag &&
+      !rootTransform.localDirtyFlag &&
+      !rootTransform.dirtyFlag
     ) {
-      this.syncSubtree(rootNode);
       return;
     }
 
-    // A clean node under a clean parent needs no update, so walk only the dirty subtrees,
-    // skipping a dirty node whose ancestor's walk already covers it.
-    roots.forEach((node) => {
-      for (let p = node.parentNode; p; p = p.parentNode) {
-        if (roots.has(p)) return;
-      }
-      this.syncSubtree(node);
-    });
-  }
-
-  private syncSubtree(rootNode: INode) {
     const stack: INode[] = [rootNode];
+    // For each node on the stack: whether it is inside a subtree that must be walked in full.
+    const inFullSubtree: boolean[] = [fullWalk];
     const ancestors: {
       node: INode;
       transformDirty: boolean;
@@ -940,9 +922,22 @@ export class DefaultSceneGraphService implements SceneGraphService {
 
     while (stack.length > 0) {
       const node = stack.pop();
+      const inherited = inFullSubtree.pop();
       let parent = ancestors[ancestors.length - 1];
       while (ancestors.length > 0 && node.parentNode !== parent.node) {
         parent = ancestors.pop();
+      }
+
+      const transform = (node as Element).transformable;
+      const changed =
+        !transform ||
+        transform.subtreeDirtyFlag ||
+        transform.localDirtyFlag ||
+        transform.dirtyFlag;
+      const leadsToChange = transform?.descendantDirtyFlag;
+      if (transform) {
+        transform.subtreeDirtyFlag = false;
+        transform.descendantDirtyFlag = false;
       }
 
       const transformDirty = this.internalUpdateElement(
@@ -950,9 +945,24 @@ export class DefaultSceneGraphService implements SceneGraphService {
         ancestors,
       );
 
-      if (node.childNodes.length > 0) {
+      // A clean node under a clean parent needs no update. Below a changed node every node is
+      // visited, as the full walk did; below an unchanged one, only the children that lead to one.
+      const walkAll = inherited || changed || transformDirty;
+      if ((walkAll || leadsToChange) && node.childNodes.length > 0) {
         for (let i = node.childNodes.length - 1; i >= 0; i--) {
-          stack.push(node.childNodes[i]);
+          const child = node.childNodes[i];
+          const childTransform = (child as Element).transformable;
+          if (
+            walkAll ||
+            !childTransform ||
+            childTransform.descendantDirtyFlag ||
+            childTransform.subtreeDirtyFlag ||
+            childTransform.localDirtyFlag ||
+            childTransform.dirtyFlag
+          ) {
+            stack.push(child);
+            inFullSubtree.push(walkAll);
+          }
         }
 
         ancestors.push({
@@ -969,17 +979,18 @@ export class DefaultSceneGraphService implements SceneGraphService {
 
     if (!transform.localDirtyFlag) {
       transform.localDirtyFlag = true;
-      this.queueTransform(element);
       if (!transform.dirtyFlag) {
         this.dirtyWorldTransform(element, transform);
+      } else {
+        this.markDirty(element);
       }
     }
   }
 
   dirtyWorldTransform(element: INode, transform: Transform) {
-    this.queueTransform(element);
     this.dirtyWorldInternal(element, transform);
     this.dirtyToRoot(element, true);
+    this.markDirty(element);
   }
 
   private dirtyWorldInternal(element: INode, transform: Transform) {
@@ -995,7 +1006,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
         element.childNodes.forEach((child) => {
           const childTransform = (child as Element).transformable;
 
-          this.dirtyWorldInternal(child as IElement, childTransform);
+          this.dirtyWorldInternal(child, childTransform);
         });
       }
     }
@@ -1052,17 +1063,21 @@ export class DefaultSceneGraphService implements SceneGraphService {
   }
 
   dirtyFragment(element: INode) {
+    this.markDirty(element);
+    this.dirtyFragmentSubtree(element);
+  }
+
+  private dirtyFragmentSubtree(element: INode) {
     const transform = (element as Element).transformable;
     if (transform) {
       transform.dirtyFlag = true;
       transform.localDirtyFlag = true;
-      this.queueTransform(element);
     }
     (element as Element).dirty?.(true, true);
 
     const length = element.childNodes.length;
     for (let i = 0; i < length; i++) {
-      this.dirtyFragment(element.childNodes[i]);
+      this.dirtyFragmentSubtree(element.childNodes[i]);
     }
   }
 

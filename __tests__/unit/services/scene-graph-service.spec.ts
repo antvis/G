@@ -15,10 +15,16 @@ const createCanvas = () => {
 const sync = (canvas: Canvas) =>
   runtime.sceneGraphService.syncHierarchy(canvas.getRoot());
 
-// The queue is private: read it to check what a canvas still holds.
-const queued = (canvas: Canvas): number =>
-  (runtime.sceneGraphService as any).pendingTransformNodes.get(canvas.document)
-    ?.size ?? 0;
+// Nodes in a canvas still marked for syncHierarchy: it clears every mark it walks past.
+const marked = (canvas: Canvas): number => {
+  const count = (node: any): number =>
+    (node.transformable?.subtreeDirtyFlag ||
+    node.transformable?.descendantDirtyFlag
+      ? 1
+      : 0) +
+    node.childNodes.reduce((sum: number, child: any) => sum + count(child), 0);
+  return count(canvas.getRoot());
+};
 
 // Read the fields syncHierarchy writes: getPosition() would recompute a stale transform itself.
 const synced = (node: Circle | Group) => {
@@ -29,7 +35,7 @@ const synced = (node: Circle | Group) => {
   };
 };
 
-describe('SceneGraphService transform queue', () => {
+describe('SceneGraphService dirty transforms', () => {
   let canvas1: Canvas;
   let canvas2: Canvas;
 
@@ -52,14 +58,14 @@ describe('SceneGraphService transform queue', () => {
     group.appendChild(circle);
     group.setPosition(10, 20);
     circle.setLocalPosition(5, 5);
-    expect(queued(canvas1)).toBe(0);
+    expect(marked(canvas1)).toBe(0);
 
     canvas1.appendChild(group);
     sync(canvas1);
 
     expect(synced(group)).toEqual({ dirty: false, position: [10, 20] });
     expect(synced(circle)).toEqual({ dirty: false, position: [15, 25] });
-    expect(queued(canvas1)).toBe(0);
+    expect(marked(canvas1)).toBe(0);
   });
 
   it('should update nested children when an ancestor moves', () => {
@@ -72,12 +78,29 @@ describe('SceneGraphService transform queue', () => {
     sync(canvas1);
 
     outer.setPosition(30, 40);
-    // queued too, under a queued ancestor
+    // dirty too, under a dirty ancestor
     circle.setLocalPosition(1, 2);
     sync(canvas1);
 
     expect(synced(inner)).toEqual({ dirty: false, position: [30, 40] });
     expect(synced(circle)).toEqual({ dirty: false, position: [31, 42] });
+  });
+
+  it('should update children of a node read before the sync', () => {
+    const outer = new Group();
+    const inner = new Group();
+    const circle = new Circle({ style: { r: 10 } });
+    outer.appendChild(inner);
+    inner.appendChild(circle);
+    canvas1.appendChild(outer);
+    sync(canvas1);
+
+    outer.setPosition(30, 40);
+    // getWorldTransform() recomputes outer and inner on demand and clears their dirty flags
+    inner.getPosition();
+    sync(canvas1);
+
+    expect(synced(circle)).toEqual({ dirty: false, position: [30, 40] });
   });
 
   it('should drop a node removed from its canvas', () => {
@@ -86,11 +109,12 @@ describe('SceneGraphService transform queue', () => {
     sync(canvas1);
 
     circle.setPosition(10, 10);
-    expect(queued(canvas1)).toBe(1);
+    // the circle and the root above it
+    expect(marked(canvas1)).toBe(2);
     canvas1.removeChild(circle);
     sync(canvas1);
 
-    expect(queued(canvas1)).toBe(0);
+    expect(marked(canvas1)).toBe(0);
   });
 
   it('should leave a node moved to another canvas to that canvas', () => {
@@ -101,10 +125,10 @@ describe('SceneGraphService transform queue', () => {
     circle.setPosition(10, 10);
     canvas2.appendChild(circle);
     sync(canvas1);
-    expect(queued(canvas1)).toBe(0);
+    expect(marked(canvas1)).toBe(0);
 
     sync(canvas2);
     expect(synced(circle)).toEqual({ dirty: false, position: [10, 10] });
-    expect(queued(canvas2)).toBe(0);
+    expect(marked(canvas2)).toBe(0);
   });
 });
