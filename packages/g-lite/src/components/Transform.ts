@@ -13,6 +13,14 @@ export interface Transform {
   localDirtyFlag: boolean;
 
   /**
+   * Set on a node whose transform became dirty (syncHierarchy walks its whole subtree) and on each
+   * of its ancestors (so the walk can skip the branches without one). syncHierarchy clears both on
+   * every node it visits; unlike the dirty flags, getWorldTransform() leaves them alone.
+   */
+  subtreeDirtyFlag?: boolean;
+  descendantDirtyFlag?: boolean;
+
+  /**
    * local space RTS
    */
   localPosition: vec3;
