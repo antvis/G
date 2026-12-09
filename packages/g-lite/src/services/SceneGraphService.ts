@@ -1063,7 +1063,9 @@ export class DefaultSceneGraphService implements SceneGraphService {
   }
 
   dirtyFragment(element: INode) {
-    this.markDirty(element);
+    // attach() moves a fragment's children under the parent and the walk never visits the
+    // fragment itself, so mark the nodes it inserted.
+    element.childNodes.forEach((child) => this.markDirty(child));
     this.dirtyFragmentSubtree(element);
   }
 

@@ -1,4 +1,10 @@
-import { Canvas, Circle, Group, runtime } from '../../../packages/g/src';
+import {
+  Canvas,
+  Circle,
+  Fragment,
+  Group,
+  runtime,
+} from '../../../packages/g/src';
 import { Renderer as SVGRenderer } from '../../../packages/g-svg/src';
 
 const createCanvas = () => {
@@ -101,6 +107,27 @@ describe('SceneGraphService dirty transforms', () => {
     sync(canvas1);
 
     expect(synced(circle)).toEqual({ dirty: false, position: [30, 40] });
+  });
+
+  it('should update nodes a fragment inserted when one was read before the sync', () => {
+    const fragment = new Fragment();
+    const group = new Group();
+    const circle1 = new Circle({ style: { r: 10 } });
+    const circle2 = new Circle({ style: { r: 10 } });
+    // built inside the fragment, so nothing is marked until the fragment is appended
+    fragment.appendChild(group);
+    group.appendChild(circle1);
+    group.appendChild(circle2);
+    group.setLocalPosition(30, 40);
+    circle2.setLocalPosition(5, 5);
+
+    // the fragment's children move under the root; the fragment itself is not in the tree
+    canvas1.appendChild(fragment);
+    // getWorldTransform() recomputes group and circle1 on demand and clears their dirty flags
+    circle1.getPosition();
+    sync(canvas1);
+
+    expect(synced(circle2)).toEqual({ dirty: false, position: [35, 45] });
   });
 
   it('should drop a node removed from its canvas', () => {
