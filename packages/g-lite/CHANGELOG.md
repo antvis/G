@@ -1,5 +1,11 @@
 # @antv/g-lite
 
+## 2.7.4
+
+### Patch Changes
+
+- 4e869d8: perf: faster rendering in ES5 builds, especially for native ES2015 subclasses of G elements: call parent constructors directly instead of through Reflect.construct (Babel superIsCallableConstructor)
+
 ## 2.7.3
 
 ### Patch Changes
