@@ -1,5 +1,12 @@
 # @antv/g-lottie-player
 
+## 1.1.5
+
+### Patch Changes
+
+- Updated dependencies [4e869d8]
+    - @antv/g-lite@2.7.4
+
 ## 1.1.4
 
 ### Patch Changes

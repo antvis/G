@@ -1,5 +1,14 @@
 # @antv/g-web-components
 
+## 2.1.5
+
+### Patch Changes
+
+- Updated dependencies [4e869d8]
+    - @antv/g-lite@2.7.4
+    - @antv/g-canvas@2.2.4
+    - @antv/g-webgl@2.1.5
+
 ## 2.1.4
 
 ### Patch Changes
