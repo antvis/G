@@ -11,6 +11,7 @@ import type {
   Element,
   IChildNode,
   IElement,
+  IDocument,
   INode,
   IParentNode,
   Node,
@@ -73,6 +74,29 @@ const $rotate_ParentInvertRotation = quat.create();
  */
 export class DefaultSceneGraphService implements SceneGraphService {
   constructor(private runtime: GlobalRuntime) {}
+
+  /**
+   * Nodes whose transform was marked dirty since their canvas last ran syncHierarchy, so it walks
+   * only their subtrees instead of every node in the scene graph. Kept per canvas document, so a
+   * destroyed canvas frees its queue with it.
+   */
+  private pendingTransformNodes = new WeakMap<IDocument, Set<INode>>();
+
+  /**
+   * A node outside any canvas isn't queued: attach() marks it dirty again when it joins one.
+   * Take the parent's document first: attach() marks the node dirty before the canvas mounts it,
+   * and a node moving between canvases still holds the old canvas's document at that point.
+   */
+  private queueTransform(element: INode) {
+    const doc = element.parentNode?.ownerDocument ?? element.ownerDocument;
+    if (!doc) return;
+    let queue = this.pendingTransformNodes.get(doc);
+    if (!queue) {
+      queue = new Set();
+      this.pendingTransformNodes.set(doc, queue);
+    }
+    queue.add(element);
+  }
 
   matches<T extends IElement>(query: string, root: T) {
     return this.runtime.sceneGraphSelector.is(query, root);
@@ -866,6 +890,37 @@ export class DefaultSceneGraphService implements SceneGraphService {
   }
 
   syncHierarchy(rootNode: INode) {
+    // rootNode is the canvas root. A queued node not under it was removed or moved since, and
+    // attach() queues a moved node on its new canvas, so the whole queue can be emptied here.
+    const queue = this.pendingTransformNodes.get(rootNode.ownerDocument);
+    const roots = new Set<INode>();
+    queue?.forEach((node) => {
+      let p: INode = node;
+      while (p && p !== rootNode) p = p.parentNode;
+      if (p === rootNode) roots.add(node);
+    });
+    queue?.clear();
+
+    // That mode also visits clean nodes, to mark ancestors whose bounds changed: keep the full walk.
+    if (
+      rootNode.ownerDocument?.defaultView?.getConfig()?.future
+        ?.experimentalAttributeUpdateOptimization === true
+    ) {
+      this.syncSubtree(rootNode);
+      return;
+    }
+
+    // A clean node under a clean parent needs no update, so walk only the dirty subtrees,
+    // skipping a dirty node whose ancestor's walk already covers it.
+    roots.forEach((node) => {
+      for (let p = node.parentNode; p; p = p.parentNode) {
+        if (roots.has(p)) return;
+      }
+      this.syncSubtree(node);
+    });
+  }
+
+  private syncSubtree(rootNode: INode) {
     const stack: INode[] = [rootNode];
     const ancestors: {
       node: INode;
@@ -914,6 +969,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
 
     if (!transform.localDirtyFlag) {
       transform.localDirtyFlag = true;
+      this.queueTransform(element);
       if (!transform.dirtyFlag) {
         this.dirtyWorldTransform(element, transform);
       }
@@ -921,6 +977,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
   }
 
   dirtyWorldTransform(element: INode, transform: Transform) {
+    this.queueTransform(element);
     this.dirtyWorldInternal(element, transform);
     this.dirtyToRoot(element, true);
   }
@@ -999,6 +1056,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
     if (transform) {
       transform.dirtyFlag = true;
       transform.localDirtyFlag = true;
+      this.queueTransform(element);
     }
     (element as Element).dirty?.(true, true);
 
