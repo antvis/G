@@ -9,7 +9,17 @@ export default {
   assumptions: {
     privateFieldsAsProperties: true,
     setPublicClassFields: true,
+    // Call parent constructors as Parent.call(this, ...) instead of through Reflect.construct.
+    // Every parent here is an ES5 constructor or a compiled class, except g-web-components,
+    // which extends HTMLElement and keeps the default transform (see the override below).
+    superIsCallableConstructor: true,
   },
+  overrides: [
+    {
+      test: /packages[\\/]g-web-components[\\/]/,
+      assumptions: { superIsCallableConstructor: false },
+    },
+  ],
   presets: [
     [
       '@babel/preset-env',
