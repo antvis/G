@@ -289,6 +289,32 @@ describe('Animation promises', () => {
     },
   );
 
+  it('should reject cancelled promises without DOMException', async () => {
+    const animation = animate();
+    const rejected = jest.fn();
+    animation.ready.catch(rejected);
+    animation.finished.catch(rejected);
+
+    const domException = globalThis.DOMException;
+    try {
+      globalThis.DOMException = undefined;
+      animation.cancel();
+    } finally {
+      globalThis.DOMException = domException;
+    }
+    await Promise.resolve();
+
+    expect(rejected).toHaveBeenCalledTimes(2);
+    expect(rejected).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ name: 'AbortError' }),
+    );
+    expect(rejected).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ name: 'AbortError' }),
+    );
+  });
+
   it('should settle the promises of animations started from promise callbacks', async () => {
     const a = animate({ duration: 32 });
     watch('a', a);

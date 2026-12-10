@@ -6,6 +6,16 @@ import type { KeyframeEffect } from './KeyframeEffect';
 
 let sequenceNumber = 0;
 
+function createAbortError() {
+  const message = 'Animation cancelled';
+  if (typeof DOMException === 'function') {
+    return new DOMException(message, 'AbortError');
+  }
+  const error = new Error(message);
+  error.name = 'AbortError';
+  return error;
+}
+
 /**
  * @see https://developer.mozilla.org/en-US/docs/Web/API/Animation/Animation
  */
@@ -87,7 +97,7 @@ export class Animation implements IAnimation {
           resolve(this);
         };
         this.rejectReadyPromise = () => {
-          reject(new DOMException('Animation cancelled', 'AbortError'));
+          reject(createAbortError());
         };
       });
       if (!this.pending) {
@@ -122,7 +132,7 @@ export class Animation implements IAnimation {
           resolve(this);
         };
         this.rejectFinishedPromise = () => {
-          reject(new DOMException('Animation cancelled', 'AbortError'));
+          reject(createAbortError());
         };
       });
       if (this.playState === 'finished') {
