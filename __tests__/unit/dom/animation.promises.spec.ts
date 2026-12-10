@@ -244,6 +244,7 @@ describe('Animation promises', () => {
   "2 finishedEarly is finished",
   "2 seeked is finished",
   "2 seekedBack is finished",
+  "2 cancelled finished rejected",
   "2 finishedEarly finished finished",
   "2 seeked finished finished",
   "2 seekedBack finished finished",
@@ -261,6 +262,57 @@ describe('Animation promises', () => {
   "10 seekedBack is running",
 ]
 `);
+  });
+
+  it.each([0, 100])(
+    'should reject finished when cancelled before playback starts (delay %i)',
+    async (delay) => {
+      const animation = animate({ delay });
+      const finished = animation.finished;
+      const rejected = jest.fn();
+      const readyRejected = jest.fn();
+      finished.catch(rejected);
+      animation.ready.catch(readyRejected);
+
+      animation.cancel();
+      await Promise.resolve();
+
+      expect(animation.playState).toBe('idle');
+      expect(animation.pending).toBe(false);
+      expect(rejected).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'AbortError' }),
+      );
+      expect(readyRejected).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'AbortError' }),
+      );
+      expect(animation.finished).not.toBe(finished);
+    },
+  );
+
+  it('should reject cancelled promises without DOMException', async () => {
+    const animation = animate();
+    const rejected = jest.fn();
+    animation.ready.catch(rejected);
+    animation.finished.catch(rejected);
+
+    const domException = globalThis.DOMException;
+    try {
+      globalThis.DOMException = undefined;
+      animation.cancel();
+    } finally {
+      globalThis.DOMException = domException;
+    }
+    await Promise.resolve();
+
+    expect(rejected).toHaveBeenCalledTimes(2);
+    expect(rejected).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ name: 'AbortError' }),
+    );
+    expect(rejected).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ name: 'AbortError' }),
+    );
   });
 
   it('should settle the promises of animations started from promise callbacks', async () => {
