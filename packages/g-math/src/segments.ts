@@ -10,13 +10,10 @@ function analyzePoints(points: PointTuple[]) {
     const from = points[i];
     const to = points[i + 1];
     const length = distance(from[0], from[1], to[0], to[1]);
-    const seg = {
-      from,
-      to,
-      length,
-    };
-    segments.push(seg);
-    totalLength += length;
+    if (length > 0) {
+      segments.push({ from, to, length });
+      totalLength += length;
+    }
   }
   return { segments, totalLength };
 }
