@@ -97,6 +97,12 @@ export abstract class Node extends EventTarget implements INode {
   mutations: MutationRecord[] | undefined = undefined;
 
   /**
+   * Set on each ancestor of a node with pending mutations, so notifyMutationObservers can skip the
+   * branches without one. notifyMutationObservers clears it on every node it visits.
+   */
+  descendantMutationFlag = false;
+
+  /**
    * @see https://developer.mozilla.org/zh-CN/docs/Web/API/Node/textContent
    */
   get textContent(): string {
