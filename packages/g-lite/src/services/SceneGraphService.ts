@@ -114,8 +114,11 @@ export class DefaultSceneGraphService implements SceneGraphService {
       : [child];
 
     if (isNumber(index)) {
-      nodes.forEach((node) => {
-        parent.childNodes.splice(index, 0, node);
+      // Resolve splice's start once, before inserting any fragment children.
+      let start = Math.trunc(index);
+      if (start < 0) start = Math.max(0, parent.childNodes.length + start);
+      nodes.forEach((node, offset) => {
+        parent.childNodes.splice(start + offset, 0, node);
         node.parentNode = parent;
       });
     } else {
