@@ -92,19 +92,6 @@ export class DefaultSceneGraphService implements SceneGraphService {
     }
   }
 
-  /**
-   * Marks the ancestors of a node with pending mutations, so notifyMutationObservers finds it
-   * without visiting the rest of the scene. As in markDirty, the climb stops at the first marked
-   * ancestor: notifyMutationObservers clears the mark of every node it visits.
-   */
-  private markMutation(element: INode) {
-    for (let p = element.parentNode; p; p = p.parentNode) {
-      const node = p as unknown as Node;
-      if (node.descendantMutationFlag) return;
-      node.descendantMutationFlag = true;
-    }
-  }
-
   matches<T extends IElement>(query: string, root: T) {
     return this.runtime.sceneGraphSelector.is(query, root);
   }
@@ -155,13 +142,6 @@ export class DefaultSceneGraphService implements SceneGraphService {
         node.parentNode = parent;
       });
     }
-
-    // A moved node keeps its pending mutations and the marks that lead to them, so mark its new
-    // ancestors. A fragment's children and nodes attached under a fragment get no other mark.
-    nodes.forEach((node) => {
-      const { mutations, descendantMutationFlag } = node as unknown as Node;
-      if (mutations || descendantMutationFlag) this.markMutation(node);
-    });
 
     // parent needs re-sort
     const { sortable } = parent as unknown as Element;
@@ -1080,7 +1060,6 @@ export class DefaultSceneGraphService implements SceneGraphService {
     }
 
     (element as Node).mutations = mutations;
-    this.markMutation(element);
   }
 
   dirtyFragment(element: INode) {
@@ -1107,13 +1086,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
   notifyMutationObservers(canvas: Canvas) {
     const mutations: Set<MutationRecord> = new Set();
 
-    // Same order as canvas.getRoot().forEach(), but only through the nodes with pending mutations
-    // and their marked ancestors: a branch with neither has nothing to collect. Marks follow
-    // parentNode, so a node left in two childNodes lists (a fragment appended twice) is reached
-    // under its current parent only.
-    const stack = [canvas.getRoot() as unknown as Node];
-    while (stack.length > 0) {
-      const item = stack.pop();
+    canvas.getRoot().forEach((item: Node) => {
       (item.mutations || []).forEach((mutation) => {
         if (mutation.type === 'attributes' && mutation._boundsChangeData) {
           if (mutation._boundsChangeData.affectChildren) {
@@ -1129,16 +1102,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
       });
 
       item.mutations = undefined;
-
-      if (item.descendantMutationFlag) {
-        item.descendantMutationFlag = false;
-        for (let i = item.childNodes.length - 1; i >= 0; i--) {
-          const child = item.childNodes[i] as unknown as Node;
-          if (child.mutations || child.descendantMutationFlag)
-            stack.push(child);
-        }
-      }
-    }
+    });
 
     if (mutations.size > 0) {
       const event = new CustomEvent(ElementEvent.BOUNDS_CHANGED, {
