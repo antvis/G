@@ -77,6 +77,8 @@ export class Element<
   transformable: Transform = {
     dirtyFlag: false,
     localDirtyFlag: false,
+    subtreeDirtyFlag: false,
+    descendantDirtyFlag: false,
     localPosition: [0, 0, 0],
     localRotation: [0, 0, 0, 1],
     localScale: [1, 1, 1],
@@ -246,7 +248,7 @@ export class Element<
 
     // @ts-ignore
     if (this.isMutationObserved) {
-      insertedEvent.relatedNode = this as IElement;
+      insertedEvent.relatedNode = this;
       child.dispatchEvent(insertedEvent);
     }
 
@@ -284,7 +286,7 @@ export class Element<
         ?.experimentalCancelEventPropagation === true;
 
     // should emit on itself before detach
-    removedEvent.relatedNode = this as IElement;
+    removedEvent.relatedNode = this;
     child.dispatchEvent(
       removedEvent,
       enableCancelEventPropagation,

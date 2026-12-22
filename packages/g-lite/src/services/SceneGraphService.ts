@@ -74,6 +74,24 @@ const $rotate_ParentInvertRotation = quat.create();
 export class DefaultSceneGraphService implements SceneGraphService {
   constructor(private runtime: GlobalRuntime) {}
 
+  /**
+   * Marks a node whose transform became dirty so syncHierarchy walks its whole subtree, and its
+   * ancestors so the walk finds it. The ancestor climb stops at the first marked one: its own
+   * ancestors are marked already, because syncHierarchy clears the marks of every node it visits.
+   * These marks are separate from the dirty flags, which getWorldTransform() clears on demand.
+   */
+  private markDirty(element: INode) {
+    const transform = (element as Element).transformable;
+    if (transform) transform.subtreeDirtyFlag = true;
+    for (let p = element.parentNode; p; p = p.parentNode) {
+      const parentTransform = (p as Element).transformable;
+      if (parentTransform) {
+        if (parentTransform.descendantDirtyFlag) return;
+        parentTransform.descendantDirtyFlag = true;
+      }
+    }
+  }
+
   matches<T extends IElement>(query: string, root: T) {
     return this.runtime.sceneGraphSelector.is(query, root);
   }
@@ -866,7 +884,26 @@ export class DefaultSceneGraphService implements SceneGraphService {
   }
 
   syncHierarchy(rootNode: INode) {
+    const rootTransform = (rootNode as Element).transformable;
+    // That mode also visits clean nodes, to mark ancestors whose bounds changed: keep the full walk.
+    const fullWalk =
+      !rootTransform ||
+      rootNode.ownerDocument?.defaultView?.getConfig()?.future
+        ?.experimentalAttributeUpdateOptimization === true;
+
+    if (
+      !fullWalk &&
+      !rootTransform.descendantDirtyFlag &&
+      !rootTransform.subtreeDirtyFlag &&
+      !rootTransform.localDirtyFlag &&
+      !rootTransform.dirtyFlag
+    ) {
+      return;
+    }
+
     const stack: INode[] = [rootNode];
+    // For each node on the stack: whether it is inside a subtree that must be walked in full.
+    const inFullSubtree: boolean[] = [fullWalk];
     const ancestors: {
       node: INode;
       transformDirty: boolean;
@@ -885,9 +922,22 @@ export class DefaultSceneGraphService implements SceneGraphService {
 
     while (stack.length > 0) {
       const node = stack.pop();
+      const inherited = inFullSubtree.pop();
       let parent = ancestors[ancestors.length - 1];
       while (ancestors.length > 0 && node.parentNode !== parent.node) {
         parent = ancestors.pop();
+      }
+
+      const transform = (node as Element).transformable;
+      const changed =
+        !transform ||
+        transform.subtreeDirtyFlag ||
+        transform.localDirtyFlag ||
+        transform.dirtyFlag;
+      const leadsToChange = transform?.descendantDirtyFlag;
+      if (transform) {
+        transform.subtreeDirtyFlag = false;
+        transform.descendantDirtyFlag = false;
       }
 
       const transformDirty = this.internalUpdateElement(
@@ -895,9 +945,24 @@ export class DefaultSceneGraphService implements SceneGraphService {
         ancestors,
       );
 
-      if (node.childNodes.length > 0) {
+      // A clean node under a clean parent needs no update. Below a changed node every node is
+      // visited, as the full walk did; below an unchanged one, only the children that lead to one.
+      const walkAll = inherited || changed || transformDirty;
+      if ((walkAll || leadsToChange) && node.childNodes.length > 0) {
         for (let i = node.childNodes.length - 1; i >= 0; i--) {
-          stack.push(node.childNodes[i]);
+          const child = node.childNodes[i];
+          const childTransform = (child as Element).transformable;
+          if (
+            walkAll ||
+            !childTransform ||
+            childTransform.descendantDirtyFlag ||
+            childTransform.subtreeDirtyFlag ||
+            childTransform.localDirtyFlag ||
+            childTransform.dirtyFlag
+          ) {
+            stack.push(child);
+            inFullSubtree.push(walkAll);
+          }
         }
 
         ancestors.push({
@@ -916,6 +981,8 @@ export class DefaultSceneGraphService implements SceneGraphService {
       transform.localDirtyFlag = true;
       if (!transform.dirtyFlag) {
         this.dirtyWorldTransform(element, transform);
+      } else {
+        this.markDirty(element);
       }
     }
   }
@@ -923,6 +990,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
   dirtyWorldTransform(element: INode, transform: Transform) {
     this.dirtyWorldInternal(element, transform);
     this.dirtyToRoot(element, true);
+    this.markDirty(element);
   }
 
   private dirtyWorldInternal(element: INode, transform: Transform) {
@@ -938,7 +1006,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
         element.childNodes.forEach((child) => {
           const childTransform = (child as Element).transformable;
 
-          this.dirtyWorldInternal(child as IElement, childTransform);
+          this.dirtyWorldInternal(child, childTransform);
         });
       }
     }
@@ -995,6 +1063,13 @@ export class DefaultSceneGraphService implements SceneGraphService {
   }
 
   dirtyFragment(element: INode) {
+    // attach() moves a fragment's children under the parent and the walk never visits the
+    // fragment itself, so mark the nodes it inserted.
+    element.childNodes.forEach((child) => this.markDirty(child));
+    this.dirtyFragmentSubtree(element);
+  }
+
+  private dirtyFragmentSubtree(element: INode) {
     const transform = (element as Element).transformable;
     if (transform) {
       transform.dirtyFlag = true;
@@ -1004,7 +1079,7 @@ export class DefaultSceneGraphService implements SceneGraphService {
 
     const length = element.childNodes.length;
     for (let i = 0; i < length; i++) {
-      this.dirtyFragment(element.childNodes[i]);
+      this.dirtyFragmentSubtree(element.childNodes[i]);
     }
   }
 
