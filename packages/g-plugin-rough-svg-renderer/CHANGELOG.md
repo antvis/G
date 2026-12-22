@@ -1,5 +1,14 @@
 # @antv/g-plugin-rough-svg-renderer
 
+## 2.1.5
+
+### Patch Changes
+
+- 4e869d8: perf: faster rendering in ES5 builds, especially for native ES2015 subclasses of G elements: call parent constructors directly instead of through Reflect.construct (Babel superIsCallableConstructor)
+- Updated dependencies [4e869d8]
+    - @antv/g-lite@2.7.4
+    - @antv/g-svg@2.1.5
+
 ## 2.1.4
 
 ### Patch Changes

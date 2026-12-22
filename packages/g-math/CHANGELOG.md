@@ -1,5 +1,11 @@
 # @antv/g-math
 
+## 3.1.1
+
+### Patch Changes
+
+- be4d7f5: Use the first nonzero edge for the start point and tangent of polylines and polygons with repeated starting vertices.
+
 ## 3.1.0
 
 ### Minor Changes

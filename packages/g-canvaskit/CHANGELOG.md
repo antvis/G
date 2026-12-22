@@ -1,5 +1,16 @@
 # @antv/g-canvaskit
 
+## 1.1.5
+
+### Patch Changes
+
+- 4e869d8: perf: faster rendering in ES5 builds, especially for native ES2015 subclasses of G elements: call parent constructors directly instead of through Reflect.construct (Babel superIsCallableConstructor)
+- Updated dependencies [4e869d8]
+- Updated dependencies [be4d7f5]
+    - @antv/g-lite@2.7.4
+    - @antv/g-canvas@2.2.4
+    - @antv/g-math@3.1.1
+
 ## 1.1.4
 
 ### Patch Changes

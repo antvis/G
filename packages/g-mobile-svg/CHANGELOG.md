@@ -1,5 +1,16 @@
 # @antv/g-mobile-svg
 
+## 1.1.5
+
+### Patch Changes
+
+- 4e869d8: perf: faster rendering in ES5 builds, especially for native ES2015 subclasses of G elements: call parent constructors directly instead of through Reflect.construct (Babel superIsCallableConstructor)
+- Updated dependencies [4e869d8]
+    - @antv/g-lite@2.7.4
+    - @antv/g-svg@2.1.5
+    - @antv/g-plugin-dragndrop@2.1.5
+    - @antv/g-plugin-gesture@2.1.5
+
 ## 1.1.4
 
 ### Patch Changes
