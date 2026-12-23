@@ -100,6 +100,17 @@ function rotate(x: number, y: number, angle: number) {
   return [x * cos - y * sin, x * sin + y * cos];
 }
 
+function boundsAngles(start: number, end: number, extremum: number) {
+  const lower = Math.min(start, end);
+  const upper = Math.max(start, end);
+  const angles = [start, end];
+  // Extrema alternate every half turn. Later turns repeat the same two values.
+  const first = extremum + Math.ceil((lower - extremum) / Math.PI) * Math.PI;
+  if (first < upper) angles.push(first);
+  if (first + Math.PI < upper) angles.push(first + Math.PI);
+  return angles;
+}
+
 export function box(
   cx: number,
   cy: number,
@@ -112,17 +123,7 @@ export function box(
   const xDim = xExtrema(rx, ry, xRotation);
   let minX = Infinity;
   let maxX = -Infinity;
-  const xs = [startAngle, endAngle];
-  for (let i = -Math.PI * 2; i <= Math.PI * 2; i += Math.PI) {
-    const xAngle = xDim + i;
-    if (startAngle < endAngle) {
-      if (startAngle < xAngle && xAngle < endAngle) {
-        xs.push(xAngle);
-      }
-    } else if (endAngle < xAngle && xAngle < startAngle) {
-      xs.push(xAngle);
-    }
-  }
+  const xs = boundsAngles(startAngle, endAngle, xDim);
 
   for (let i = 0; i < xs.length; i++) {
     const x = xAt(cx, cy, rx, ry, xRotation, xs[i]);
@@ -137,17 +138,7 @@ export function box(
   const yDim = yExtrema(rx, ry, xRotation);
   let minY = Infinity;
   let maxY = -Infinity;
-  const ys = [startAngle, endAngle];
-  for (let i = -Math.PI * 2; i <= Math.PI * 2; i += Math.PI) {
-    const yAngle = yDim + i;
-    if (startAngle < endAngle) {
-      if (startAngle < yAngle && yAngle < endAngle) {
-        ys.push(yAngle);
-      }
-    } else if (endAngle < yAngle && yAngle < startAngle) {
-      ys.push(yAngle);
-    }
-  }
+  const ys = boundsAngles(startAngle, endAngle, yDim);
 
   for (let i = 0; i < ys.length; i++) {
     const y = yAt(cx, cy, rx, ry, xRotation, ys[i]);
