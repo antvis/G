@@ -1,4 +1,10 @@
-import { Element, Node, resetEntityCounter } from '../../../packages/g/src';
+import {
+  Element,
+  Fragment,
+  Group,
+  Node,
+  resetEntityCounter,
+} from '../../../packages/g/src';
 
 describe('DOM Element API', () => {
   it('should reset EntityCounter', () => {
@@ -186,6 +192,23 @@ describe('DOM Element API', () => {
     expect(group1.lastChild).toBe(group4);
     group1.removeChildren();
     expect(group1.childNodes.length).toBe(0);
+  });
+
+  it('preserves fragment order when inserting before a sibling', () => {
+    const parent = new Group();
+    const overlay = new Group({ id: 'overlay' });
+    parent.append(new Group({ id: 'background' }), overlay);
+    const fragment = new Fragment();
+    fragment.append(new Group({ id: 'bars' }), new Group({ id: 'labels' }));
+
+    parent.insertBefore(fragment, overlay);
+
+    expect(parent.children.map((child) => child.id)).toEqual([
+      'background',
+      'bars',
+      'labels',
+      'overlay',
+    ]);
   });
 
   it('should replaceWith correctly', () => {
