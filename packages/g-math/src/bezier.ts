@@ -24,14 +24,14 @@ export function nearestPoint(
 
   let segNum = 20;
   if (length && length > 200) {
-    segNum = length / 10;
+    segNum = Math.ceil(length / 10);
   }
   const increaseRate = 1 / segNum;
 
   let interval = increaseRate / 10;
 
   for (let i = 0; i <= segNum; i++) {
-    const _t = i * increaseRate;
+    const _t = i / segNum;
     const v1: PointTuple = [
       tCallback(...xArr.concat([_t])),
       tCallback(...yArr.concat([_t])),
@@ -43,21 +43,9 @@ export function nearestPoint(
       d = d1;
     }
   }
-  // 提前终止
-  if (t === 0) {
-    return {
-      x: xArr[0],
-      y: yArr[0],
-    };
-  }
-  if (t === 1) {
-    const count = xArr.length;
-    return {
-      x: xArr[count - 1],
-      y: yArr[count - 1],
-    };
-  }
-  d = Infinity;
+  // An endpoint can be the closest sample without being the closest
+  // point. Refine from the best sampled distance, including at t = 0 or 1.
+  if (d === 0) return { x, y };
 
   for (let i = 0; i < 32; i++) {
     if (interval < EPSILON) {
