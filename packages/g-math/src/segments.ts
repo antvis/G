@@ -18,6 +18,22 @@ function analyzePoints(points: PointTuple[]) {
   return { segments, totalLength };
 }
 
+function locateSegment(segments: Segment[], totalLength: number, t: number) {
+  // 累加长度，与计算总长度的顺序一致，避免各段占比之和小于 1。
+  let traveled = 0;
+  let startRatio = 0;
+  for (const { from, to, length } of segments) {
+    traveled += length;
+    const endRatio = traveled / totalLength;
+    if (t <= endRatio) {
+      const ratio = (t - startRatio) / (endRatio - startRatio);
+      return { from, to, ratio };
+    }
+    startRatio = endRatio;
+  }
+  return null;
+}
+
 export function lengthOfSegment(points: PointTuple[]) {
   if (points.length < 2) {
     return 0;
@@ -50,21 +66,12 @@ export function pointAtSegments(points: PointTuple[], t: number): Point | null {
       y: points[0][1],
     };
   }
-  // 计算比例
-  let startRatio = 0;
-  let point = null;
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i];
-    const { from, to } = seg;
-    const currentRatio = seg.length / totalLength;
-    if (t >= startRatio && t <= startRatio + currentRatio) {
-      const localRatio = (t - startRatio) / currentRatio;
-      point = pointAt(from[0], from[1], to[0], to[1], localRatio);
-      break;
-    }
-    startRatio += currentRatio;
+  const segment = locateSegment(segments, totalLength, t);
+  if (!segment) {
+    return null;
   }
-  return point;
+  const { from, to, ratio } = segment;
+  return pointAt(from[0], from[1], to[0], to[1], ratio);
 }
 
 /**
@@ -78,20 +85,12 @@ export function angleAtSegments(points: PointTuple[], t: number) {
     return 0;
   }
   const { segments, totalLength } = analyzePoints(points);
-  // 计算比例
-  let startRatio = 0;
-  let angle = 0;
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i];
-    const { from, to } = seg;
-    const currentRatio = seg.length / totalLength;
-    if (t >= startRatio && t <= startRatio + currentRatio) {
-      angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
-      break;
-    }
-    startRatio += currentRatio;
+  const segment = locateSegment(segments, totalLength, t);
+  if (!segment) {
+    return 0;
   }
-  return angle;
+  const { from, to } = segment;
+  return Math.atan2(to[1] - from[1], to[0] - from[0]);
 }
 
 export function distanceAtSegment(points: PointTuple[], x: number, y: number) {
