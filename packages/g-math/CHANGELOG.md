@@ -1,5 +1,14 @@
 # @antv/g-math
 
+## 3.1.1
+
+### Patch Changes
+
+- faab0e8: Compute polygon and polyline bounds without exceeding the JavaScript argument limit on large point lists.
+- c5b5f05: Keep elliptical arc bounds consistent when the start and end angles are shifted by whole turns.
+- ce3462e: Keep polyline and polygon points and tangents available at the end of a path when segment ratios round down.
+- be4d7f5: Use the first nonzero edge for the start point and tangent of polylines and polygons with repeated starting vertices.
+
 ## 3.1.0
 
 ### Minor Changes

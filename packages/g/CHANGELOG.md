@@ -1,5 +1,15 @@
 # @antv/g
 
+## 6.3.5
+
+### Patch Changes
+
+- 4e869d8: perf: faster rendering in ES5 builds, especially for native ES2015 subclasses of G elements: call parent constructors directly instead of through Reflect.construct (Babel superIsCallableConstructor)
+- 1eb8dac: fix(animation): settle ready and finished promises after cancellation with AbortError
+- Updated dependencies [4e869d8]
+- Updated dependencies [1016db5]
+    - @antv/g-lite@2.7.4
+
 ## 6.3.4
 
 ### Patch Changes
