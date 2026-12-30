@@ -1,4 +1,3 @@
-import { nearestPoint as ellipseNearestPoint } from './ellipse';
 import type { BBox, Point } from './types';
 import { distance, piMod } from './util';
 
@@ -78,11 +77,57 @@ function yAt(
   );
 }
 
-// 获取点在椭圆上的角度
-function getAngle(rx: number, ry: number, x0: number, y0: number) {
-  const angle = Math.atan2(y0 * rx, x0 * ry);
-  // 转换到 0 - 2PI 内
-  return (angle + Math.PI * 2) % (Math.PI * 2);
+// Stationary points of squared distance on the unrotated ellipse.
+// For the two halves use (rx cos t, ±ry sin t), 0 < t < π.
+function stationaryAngles(rx: number, ry: number, x: number, y: number) {
+  const a = rx * x;
+  const b = ry * y;
+  const d = ry * ry - rx * rx;
+  if (d === 0) return [Math.atan2(b, a)];
+  if (b === 0) {
+    const angles = [0, Math.PI];
+    if (Math.abs(a) < Math.abs(d)) {
+      const t = Math.acos(-a / d);
+      angles.push(t, -t);
+    }
+    return angles;
+  }
+
+  const angles: number[] = [];
+  for (const side of [1, -1]) {
+    const c = side * b;
+    // Dividing the derivative by 2 sin t gives a + d cos t - c cot t.
+    // It is monotone between the roots of sin³ t = c / d.
+    const cuts = [0];
+    if (c / d > 0 && c / d < 1) {
+      const t = Math.asin(Math.cbrt(c / d));
+      cuts.push(t, Math.PI - t);
+    }
+    cuts.push(Math.PI);
+    const slope = (t: number) => {
+      const cos = Math.cos(t);
+      return (a + d * cos) * Math.sin(t) - c * cos;
+    };
+
+    let left = -c;
+    for (let i = 1; i < cuts.length; i++) {
+      let lo = cuts[i - 1];
+      let hi = cuts[i];
+      const right = hi === Math.PI ? c : slope(hi);
+      if (right === 0) angles.push(side * hi);
+      if (left < 0 && right > 0) {
+        // Only a change from decreasing to increasing can give a minimum.
+        for (let j = 0; j < 50; j++) {
+          const mid = (lo + hi) / 2;
+          if (slope(mid) < 0) lo = mid;
+          else hi = mid;
+        }
+        angles.push(side * ((lo + hi) / 2));
+      }
+      left = right;
+    }
+  }
+  return angles;
 }
 
 // 根据角度获取，x,y
@@ -169,20 +214,25 @@ export function nearestPoint(
   x0: number,
   y0: number,
 ) {
-  // 将最近距离问题转换成到椭圆中心 0,0 没有旋转的椭圆问题
-  const relativeVector = rotate(x0 - cx, y0 - cy, -xRotation);
-  const [x1, y1] = relativeVector;
-  // 计算点到椭圆的最近的点
-  let relativePoint = ellipseNearestPoint(0, 0, rx, ry, x1, y1);
-  // 获取点在椭圆上的角度
-  const angle = getAngle(rx, ry, relativePoint.x, relativePoint.y);
-  // 点没有在圆弧上
-  if (angle < startAngle) {
-    // 小于起始圆弧
-    relativePoint = getPoint(rx, ry, startAngle);
-  } else if (angle > endAngle) {
-    // 大于结束圆弧
-    relativePoint = getPoint(rx, ry, endAngle);
+  const [x, y] = rotate(x0 - cx, y0 - cy, -xRotation);
+  const lower = Math.min(startAngle, endAngle);
+  const upper = Math.max(startAngle, endAngle);
+  const turn = 2 * Math.PI;
+  const candidates = [endAngle];
+  for (const angle of stationaryAngles(rx, ry, x, y)) {
+    const first = angle + Math.ceil((lower - angle) / turn) * turn;
+    if (first <= upper) candidates.push(angle);
+  }
+
+  let relativePoint = getPoint(rx, ry, startAngle);
+  let shortest = Math.hypot(relativePoint.x - x, relativePoint.y - y);
+  for (const candidate of candidates) {
+    const point = getPoint(rx, ry, candidate);
+    const dist = Math.hypot(point.x - x, point.y - y);
+    if (dist < shortest) {
+      shortest = dist;
+      relativePoint = point;
+    }
   }
   // 旋转到 xRotation 的角度
   const vector = rotate(relativePoint.x, relativePoint.y, xRotation);
