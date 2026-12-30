@@ -146,6 +146,33 @@ describe('Polyline', () => {
     expect(point.y).toBe(50);
   });
 
+  it('samples repeated vertices and the final point without dividing by zero', () => {
+    const polyline = new Polyline({
+      style: {
+        points: [
+          [0, 0],
+          [0, 0],
+          [5, 0],
+          [5, 0],
+          [5, 5],
+          [5, 5],
+        ],
+      },
+    });
+
+    expect(polyline.getPoint(0)).toMatchObject({ x: 0, y: 0 });
+    expect(polyline.getPoint(0.5)).toMatchObject({ x: 5, y: 0 });
+    expect(polyline.getPoint(0.75)).toMatchObject({ x: 5, y: 2.5 });
+    expect(polyline.getPoint(1)).toMatchObject({ x: 5, y: 5 });
+    expect(polyline.getPointAtLength(10)).toMatchObject({ x: 5, y: 5 });
+
+    polyline.attr('points', [
+      [0, 0],
+      [0, 20],
+    ]);
+    expect(polyline.getPoint(0.75)).toMatchObject({ x: 0, y: 15 });
+  });
+
   it('should calc tangent correctly', () => {
     const polyline = new Polyline({
       style: {

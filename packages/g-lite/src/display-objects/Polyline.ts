@@ -126,12 +126,25 @@ export class Polyline extends Polygon {
 
     let subt = 0;
     let index = 0;
-    this.parsedStyle.points.segments.forEach((v, i) => {
-      if (ratio >= v[0] && ratio <= v[1]) {
-        subt = (ratio - v[0]) / (v[1] - v[0]);
-        index = i;
+    const { segments } = this.parsedStyle.points;
+    if (ratio >= 0 && ratio <= 1 && segments.length) {
+      // At a shared vertex, use the outgoing edge and skip repeated points.
+      let high = segments.length - 1;
+      while (index < high) {
+        const mid = Math.floor((index + high) / 2);
+        if (ratio < segments[mid][1]) {
+          high = mid;
+        } else {
+          index = mid + 1;
+        }
       }
-    });
+      const [start, end] = segments[index];
+      if (ratio === 1) {
+        subt = 1;
+      } else if (end > start) {
+        subt = (ratio - start) / (end - start);
+      }
+    }
 
     const { x, y } = linePointAt(
       points[index][0],
